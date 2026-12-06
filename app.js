@@ -36,7 +36,7 @@ function load() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) return migrateToRupees(normalize(JSON.parse(raw)));
   } catch (e) { console.warn("Could not load saved data", e); }
-  return { currency: DEFAULT_CURRENCY, goals: seedGoals(), challenge: { base: 100, done: [] } };
+  return { currency: DEFAULT_CURRENCY, goals: seedGoals(), challenge: { base: 100, done: [] }, log: [] };
 }
 // Earlier versions started in dollars with dollar-sized sample goals.
 // If the board is still those untouched samples, swap in the rupee ones.
@@ -44,7 +44,7 @@ function migrateToRupees(s) {
   const oldSeed = [4000, 6000, 1500, 20000];
   const untouched = s.currency === "$" && s.goals.length === 4 &&
     s.goals.every((g, i) => g.target === oldSeed[i]) && s.challenge.done.length === 0;
-  if (untouched) return { currency: DEFAULT_CURRENCY, goals: seedGoals(), challenge: { base: 100, done: [] } };
+  if (untouched) return { currency: DEFAULT_CURRENCY, goals: seedGoals(), challenge: { base: 100, done: [] }, log: [] };
   return s;
 }
 function normalize(s) {
@@ -61,6 +61,7 @@ function normalize(s) {
       image: typeof g.image === "string" && g.image.startsWith("data:image/") ? g.image : "",
       note: typeof g.note === "string" ? g.note.slice(0, 80) : "",
     })) : [],
+    log: Array.isArray(s.log) ? s.log.filter(e => e && typeof e.g === "string" && Number.isFinite(e.a) && /^\d{4}-\d{2}-\d{2}$/.test(e.d)).slice(-1000) : [],
     challenge: {
       base: Math.max(1, Number(s.challenge?.base) || 100),
       done: Array.isArray(s.challenge?.done) ? s.challenge.done.filter(n => Number.isInteger(n) && n >= 1 && n <= 52) : [],
@@ -274,6 +275,81 @@ function renderAll() {
   renderBoard();
   renderJar();
   renderChallenge();
+  renderMonth();
+}
+
+/* ---------------- This month ---------------- */
+function localDate(d = new Date()) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function logMove(goalId, amt) {
+  amt = Math.round(amt * 100) / 100;
+  if (!amt) return;
+  state.log.push({ g: goalId, a: amt, d: localDate() });
+  if (state.log.length > 1000) state.log.splice(0, state.log.length - 1000);
+}
+
+// Monthly target per goal = what was left at the start of this month,
+// spread over the months remaining until its date. It stays fixed all
+// month, so saving this month counts against it.
+function monthPlan() {
+  const now = new Date();
+  const key = localDate(now).slice(0, 7);
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const rows = state.goals.map(g => {
+    const thisMonth = state.log.filter(e => e.g === g.id && e.d.startsWith(key)).reduce((a, e) => a + e.a, 0);
+    const startLeft = Math.max(0, g.target - (g.saved - thisMonth));
+    const months = (new Date(g.deadline + "T23:59:59") - monthStart) / (864e5 * 30.44);
+    const target = startLeft <= 0 ? 0 : Math.ceil(months <= 1 ? startLeft : startLeft / months);
+    return { g, thisMonth, target, left: Math.max(0, target - thisMonth) };
+  });
+  const sum = k => rows.reduce((a, r) => a + r[k], 0);
+  return { key, rows, saved: sum("thisMonth"), target: sum("target"), left: sum("left") };
+}
+
+function renderMonth() {
+  const p = monthPlan();
+  const now = new Date();
+  $("#monthName").textContent = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+  const cols = [
+    ["Saved this month", money(p.saved), "got"],
+    ["Monthly target", money(p.target), ""],
+    [p.left ? "Still to save this month" : "Month target hit! 🎉", money(p.left), "need"],
+  ];
+  $("#monthCols").replaceChildren(...cols.map(([l, v, cls]) =>
+    el("div", { class: "mcol " + cls }, el("small", { text: l }), el("b", { text: v }))));
+  const pct = p.target ? Math.min(100, Math.max(0, (p.saved / p.target) * 100)) : 100;
+  $("#monthFill").style.width = pct + "%";
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  $("#monthLine").textContent = !p.target
+    ? "Nothing due this month. Every goal is funded or has no target yet."
+    : p.left
+      ? `${Math.floor(pct)}% of this month's target · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left · about ${money(Math.ceil(p.left / daysLeft))} a day`
+      : "You've hit this month's target. Anything extra gets you there sooner.";
+
+  // Per-goal breakdown
+  const head = el("div", { class: "mrow mhead" },
+    el("span", { text: "Goal" }), el("span", { text: "Saved this month" }), el("span", { text: "Monthly target" }), el("span", { text: "Still to save" }));
+  const rows = p.rows.map(r => el("div", { class: "mrow" + (r.left ? "" : " done") },
+    el("span", { class: "mgoal", text: `${r.g.emoji} ${r.g.title}` }),
+    el("span", { "data-l": "Saved this month", text: money(r.thisMonth) }),
+    el("span", { "data-l": "Monthly target", text: r.target ? money(r.target) : "—" }),
+    el("span", { "data-l": "Still to save", class: "mleft", text: r.target ? (r.left ? money(r.left) : "Done ✓") : "Funded ✓" })));
+  $("#monthTable").replaceChildren(head, ...(rows.length ? rows : [el("p", { class: "muted", text: "Pin a dream on the board to get a monthly plan." })]));
+
+  // Last 6 months of saving (net of withdrawals)
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const k = localDate(d).slice(0, 7);
+    months.push({ k, label: d.toLocaleDateString(undefined, { month: "short" }), v: state.log.filter(e => e.d.startsWith(k)).reduce((a, e) => a + e.a, 0) });
+  }
+  const max = Math.max(1, ...months.map(m => Math.max(0, m.v)));
+  $("#monthBars").replaceChildren(...months.map(m => el("div", { class: "mbar" + (m.k === p.key ? " now" : "") },
+    el("span", { class: "mbar-label", text: m.label }),
+    el("span", { class: "mbar-track" }, el("span", { class: "mbar-fill", style: { width: (Math.max(0, m.v) / max) * 100 + "%" } })),
+    el("b", { text: money(m.v) }))));
 }
 
 function renderStats() {
@@ -288,7 +364,7 @@ function renderStats() {
   $("#st-saved").textContent = money(saved);
   $("#st-togo").textContent = money(Math.max(0, target - saved));
   $("#st-done").textContent = `${done}/${state.goals.length}`;
-  $("#st-month").textContent = money(Math.ceil(perMonth));
+  $("#st-month").textContent = money(monthPlan().target);
 }
 
 function renderBoard() {
@@ -334,7 +410,8 @@ function goalCard(g, i) {
     el("h3", { text: g.title }),
     g.note ? el("p", { class: "note", text: g.note }) : null,
     el("div", { class: "amounts" },
-      el("div", {}, el("small", { text: "Collected" }), el("b", { text: money(g.saved) })),
+      el("button", { type: "button", class: "got", title: "Edit collected amount", "aria-label": "Edit collected amount for " + g.title, onclick: () => openGoalDialog(g.id, "saved") },
+        el("small", { text: "Collected ✎" }), el("b", { text: money(g.saved) })),
       el("div", { class: "need" }, el("small", { text: "Needed" }), el("b", { text: money(left) }))),
     el("p", { class: "goal-line", text: "Goal " + money(g.target) }),
     el("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": Math.floor(pct), "aria-label": g.title + " progress" },
@@ -432,18 +509,17 @@ function setPendingImage(src) {
   $("#clearImg").hidden = !pendingImage;
 }
 
-function openGoalDialog(id = null) {
+function openGoalDialog(id = null, focusField = null) {
   editingId = id;
   const form = $("#goalForm");
   form.reset();
   const E = goalFields();
   const g = id ? state.goals.find(x => x.id === id) : null;
   $("#goalDialogTitle").textContent = g ? "Edit this dream" : "Pin a new dream";
-  $("#savedField").style.display = g ? "none" : "";
   E.emoji.value = g?.emoji ?? "✨";
   E.title.value = g?.title ?? "";
   E.target.value = g?.target ?? "";
-  E.saved.value = 0;
+  E.saved.value = g ? Math.round(g.saved * 100) / 100 : 0;
   E.deadline.value = g?.deadline ?? "2027-12-31";
   E.note.value = g?.note ?? "";
   setPendingImage(g?.image);
@@ -451,6 +527,7 @@ function openGoalDialog(id = null) {
   form.querySelector(`input[name=color][value="${color}"]`).checked = true;
   updateGoalCols();
   $("#goalDialog").showModal();
+  if (focusField) { E[focusField].focus(); E[focusField].select(); }
 }
 
 // Goal / Collected / Still needed boxes, shared by both dialogs
@@ -467,9 +544,8 @@ function renderMoneyCols(host, target, collected) {
 
 function updateGoalCols() {
   const E = goalFields();
-  const g = editingId ? state.goals.find(x => x.id === editingId) : null;
   const target = Math.max(0, Number(E.target.value) || 0);
-  const collected = g ? g.saved : Math.max(0, Number(E.saved.value) || 0);
+  const collected = Math.max(0, Number(E.saved.value) || 0);
   renderMoneyCols($("#goalCols"), target, collected);
 }
 goalFields().target.addEventListener("input", updateGoalCols);
@@ -517,13 +593,19 @@ $("#goalDialog").addEventListener("close", () => {
     color: f.querySelector("input[name=color]:checked")?.value || COLORS[0],
     image: pendingImage,
     note: E.note.value.trim(),
+    saved: Math.max(0, Number(E.saved.value) || 0),
   };
   if (!data.title) return;
   if (editingId) {
-    Object.assign(state.goals.find(g => g.id === editingId), data);
-    toast("Dream updated ✎");
+    const g = state.goals.find(x => x.id === editingId);
+    const wasDone = g.saved >= g.target;
+    const prevSaved = g.saved;
+    Object.assign(g, data);
+    logMove(g.id, g.saved - prevSaved);
+    if (!wasDone && g.saved >= g.target) { confetti(); toast(`🎉 "${g.title}" is FULLY FUNDED!`); }
+    else toast("Dream updated ✎");
   } else {
-    state.goals.push({ id: uid(), saved: Math.max(0, Number(E.saved.value) || 0), ...data });
+    state.goals.push({ id: uid(), ...data });
     toast(`Pinned "${data.title}" to the board 📌`);
   }
   commit();
@@ -581,6 +663,11 @@ function updateDepositAfter() {
     `Showing totals after adding ${money(amt)}. Now: ${money(g.saved)} collected, ${money(Math.max(0, g.target - g.saved))} needed.`;
 }
 $("#depositForm").amount.addEventListener("input", updateDepositAfter);
+$("#editCollected").addEventListener("click", () => {
+  const id = depositId;
+  $("#depositDialog").close("cancel");
+  openGoalDialog(id, "saved");
+});
 
 $("#depositDialog").addEventListener("close", () => {
   const action = $("#depositDialog").returnValue;
@@ -591,13 +678,16 @@ $("#depositDialog").addEventListener("close", () => {
   const wasDone = g.saved >= g.target;
   if (action === "add") {
     g.saved += amt;
+    logMove(g.id, amt);
     dropCoin();
     if (!wasDone && g.saved >= g.target) {
       confetti();
       toast(`🎉 "${g.title}" is FULLY FUNDED! You did it!`);
     } else toast(`+${money(amt)} toward ${g.emoji} ${g.title}`);
   } else {
+    const before = g.saved;
     g.saved = Math.max(0, g.saved - amt);
+    logMove(g.id, g.saved - before);
     toast(`−${money(amt)} from ${g.title}`);
   }
   commit();
@@ -735,7 +825,7 @@ $("#importFile").addEventListener("change", async e => {
 });
 $("#resetBtn").addEventListener("click", async () => {
   if (!(await askConfirm("Clear every dream, deposit and challenge week? This can't be undone."))) return;
-  state = { currency: state.currency, goals: [], challenge: { base: 100, done: [] } };
+  state = { currency: state.currency, goals: [], challenge: { base: 100, done: [] }, log: [] };
   commit();
   toast("Fresh board. Fresh start.");
 });

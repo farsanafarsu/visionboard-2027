@@ -189,7 +189,10 @@ h2 .hand { font-size: 1.5rem; display: inline-block; transform: rotate(-3deg); m
 .card h3 { font-family: var(--hand); font-size: 1.9rem; line-height: 1; margin: .6rem 0 .1rem; }
 .card .note { font-size: .85rem; color: var(--muted); margin: 0 0 .5rem; font-style: italic; }
 .card .amounts { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; font-variant-numeric: tabular-nums; }
-.card .amounts > div { background: #edf3ea; border-radius: 8px; padding: .3rem .5rem; }
+.card .amounts > * { background: #edf3ea; border-radius: 8px; padding: .3rem .5rem; }
+.card .amounts button.got { font: inherit; color: inherit; text-align: left; border: 2px dashed transparent; cursor: pointer; transition: border-color .15s; }
+.card .amounts button.got:hover, .card .amounts button.got:focus-visible { border-color: var(--sage); }
+.edit-collected { align-self: flex-start; margin-top: -.3rem; }
 .card .amounts > div.need { background: #fdebe4; text-align: right; }
 .card .amounts small { display: block; font-size: .7rem; font-weight: 700; color: var(--muted); }
 .card .amounts b { font-size: 1.02rem; white-space: nowrap; }
@@ -431,4 +434,43 @@ body.loading-board .currency { pointer-events: none; opacity: .55; }
   .sync::before { font-size: .75rem; }
   .sync::after { content: attr(data-short); font-size: .75rem; }
   .logo { font-size: 1.15rem; }
+}
+
+/* ---------- This month ---------- */
+.month-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
+.month-card { background: var(--paper-2); border: 2px solid var(--ink); border-radius: var(--radius); padding: 1.1rem; box-shadow: 5px 5px 0 var(--ink); display: flex; flex-direction: column; gap: .8rem; }
+.month-fill { background-color: var(--tomato); }
+.month-line { margin: 0; }
+.month-h3 { font-family: var(--display); font-size: 1.2rem; margin: 0; }
+.mbars { display: flex; flex-direction: column; gap: .45rem; }
+.mbar { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; font-size: .9rem; }
+.mbar b { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; min-width: 5.5rem; }
+.mbar-track { height: 12px; background: rgba(42,33,29,.08); border-radius: 999px; overflow: hidden; }
+.mbar-fill { display: block; height: 100%; background: var(--sage); border-radius: 999px; transition: width .6s; }
+.mbar.now .mbar-fill { background: var(--tomato); }
+.mbar.now .mbar-label { font-weight: 700; }
+.month-table { margin-top: 1rem; background: var(--paper-2); border: 2px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
+.month-table > p { padding: 1rem; margin: 0; }
+.mrow { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .65rem 1rem; border-top: 1px solid rgba(42,33,29,.12); align-items: center; }
+.mrow > span:not(.mgoal) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mhead { border-top: 0; background: var(--paper); font-size: .75rem; font-weight: 700; color: var(--muted); }
+.mgoal { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mleft { color: var(--tomato); font-weight: 700; }
+.mrow.done .mleft { color: var(--sage); }
+@media (max-width: 760px) {
+  .month-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .money-cols .mcol b { font-size: 1rem; }
+  .mhead { display: none; }
+  .mrow { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  .mrow > span:not(.mgoal) { display: flex; justify-content: space-between; text-align: left; font-size: .9rem; }
+  .mrow > span[data-l]::before { content: attr(data-l); color: var(--muted); }
+}
+.mhead > span:first-child { text-align: left; }
+@media (max-width: 600px) {
+  .money-cols { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  .money-cols .mcol { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding: .4rem .7rem; }
+  .money-cols .mcol small { font-size: .78rem; }
+  .money-cols .mcol b { font-size: 1.1rem; white-space: nowrap; }
 }

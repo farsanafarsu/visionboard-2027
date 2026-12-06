@@ -17,6 +17,7 @@
   <header class="topbar">
     <a href="#top" class="logo">Vision<span>✦</span>2027</a>
     <nav>
+      <a href="#month">Month</a>
       <a href="#board">Board</a>
       <a href="#jar">Jar</a>
       <a href="#challenge">52 Weeks</a>
@@ -74,6 +75,25 @@
       <div class="stat"><small>Still to go</small><b id="st-togo">0</b></div>
       <div class="stat"><small>Dreams achieved</small><b id="st-done">0/0</b></div>
       <div class="stat"><small>Save per month</small><b id="st-month">0</b></div>
+    </section>
+
+    <!-- THIS MONTH -->
+    <section id="month" class="section">
+      <div class="section-head">
+        <h2>This month <span class="hand" id="monthName"></span></h2>
+      </div>
+      <div class="month-grid">
+        <div class="month-card">
+          <div class="money-cols" id="monthCols"></div>
+          <div class="meter"><div class="meter-fill month-fill" id="monthFill"></div></div>
+          <p class="muted month-line" id="monthLine"></p>
+        </div>
+        <div class="month-card">
+          <h3 class="month-h3">Saved per month</h3>
+          <div id="monthBars" class="mbars"></div>
+        </div>
+      </div>
+      <div class="month-table" id="monthTable"></div>
     </section>
 
     <!-- BOARD -->
@@ -207,6 +227,7 @@
     <form method="dialog" id="depositForm" class="dialog-form">
       <h3 id="depositTitle">Add money</h3>
       <div class="money-cols" id="depositCols" aria-live="polite"></div>
+      <button type="button" class="btn btn-ghost small edit-collected" id="editCollected">✎ Edit collected amount</button>
       <label>Amount
         <input name="amount" type="number" min="0.01" step="any" required />
       </label>
