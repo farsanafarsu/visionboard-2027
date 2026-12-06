@@ -278,79 +278,189 @@ function renderAll() {
   renderMonth();
 }
 
-/* ---------------- This month ---------------- */
+/* ---------------- Monthly savings (Dec 2026 – Dec 2027) ---------------- */
+const PLAN_MONTHS = Array.from({ length: 13 }, (_, i) => {
+  const d = new Date(2026, 11 + i, 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+});
 function localDate(d = new Date()) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
-function logMove(goalId, amt) {
+const currentKey = () => localDate().slice(0, 7);
+const keyDate = k => new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, 1);
+const monthLabel = (k, opts = { month: "long", year: "numeric" }) => keyDate(k).toLocaleDateString(undefined, opts);
+let selectedMonth = (() => {
+  const k = currentKey();
+  return k < PLAN_MONTHS[0] ? PLAN_MONTHS[0] : k > PLAN_MONTHS.at(-1) ? PLAN_MONTHS.at(-1) : k;
+})();
+
+function logMove(goalId, amt, date = localDate()) {
   amt = Math.round(amt * 100) / 100;
   if (!amt) return;
-  state.log.push({ g: goalId, a: amt, d: localDate() });
+  state.log.push({ g: goalId, a: amt, d: date });
   if (state.log.length > 1000) state.log.splice(0, state.log.length - 1000);
 }
 
-// Monthly target per goal = what was left at the start of this month,
-// spread over the months remaining until its date. It stays fixed all
-// month, so saving this month counts against it.
-function monthPlan() {
-  const now = new Date();
-  const key = localDate(now).slice(0, 7);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+// Whole calendar months from month a to month b, counting both ("2026-12".."2027-03" = 4).
+const monthSpan = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + 1;
+
+// Targets per goal:
+// - this month (and past months): what was left at the start of that month,
+//   split evenly over the months up to the goal's date. Money saved that
+//   month counts against it, so the number stays fixed all month.
+// - future months: the same even split worked out from this month, so the
+//   plan shows a steady amount every month until each goal's date.
+function monthPlan(key = currentKey()) {
+  const nowKey = currentKey();
+  const base = key > nowKey ? nowKey : key;
+  const from = base + "-01";
   const rows = state.goals.map(g => {
-    const thisMonth = state.log.filter(e => e.g === g.id && e.d.startsWith(key)).reduce((a, e) => a + e.a, 0);
-    const startLeft = Math.max(0, g.target - (g.saved - thisMonth));
-    const months = (new Date(g.deadline + "T23:59:59") - monthStart) / (864e5 * 30.44);
-    const target = startLeft <= 0 ? 0 : Math.ceil(months <= 1 ? startLeft : startLeft / months);
-    return { g, thisMonth, target, left: Math.max(0, target - thisMonth) };
+    const mine = state.log.filter(e => e.g === g.id);
+    const inMonth = mine.filter(e => e.d.startsWith(key)).reduce((a, e) => a + e.a, 0);
+    const sinceBase = mine.filter(e => e.d >= from).reduce((a, e) => a + e.a, 0);
+    const startLeft = Math.max(0, g.target - (g.saved - sinceBase));
+    const dueKey = g.deadline.slice(0, 7);
+    const ended = dueKey < key;
+    const span = Math.max(1, monthSpan(base, dueKey));
+    const target = startLeft <= 0 || ended ? 0 : Math.ceil(startLeft / span);
+    return { g, thisMonth: inMonth, target, left: Math.max(0, target - inMonth), ended: ended && g.saved < g.target };
   });
   const sum = k => rows.reduce((a, r) => a + r[k], 0);
-  return { key, rows, saved: sum("thisMonth"), target: sum("target"), left: sum("left") };
+  const saved = sum("thisMonth"), target = sum("target");
+  return { key, rows, saved, target, left: Math.max(0, target - saved) };
 }
 
 function renderMonth() {
-  const p = monthPlan();
-  const now = new Date();
-  $("#monthName").textContent = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const key = selectedMonth;
+  const nowKey = currentKey();
+  const isNow = key === nowKey, isPast = key < nowKey;
+  const p = monthPlan(key);
+  const short = monthLabel(key, { month: "short" });
+
+  $("#monthName").textContent = monthLabel(key) + (isNow ? " · now" : "");
+  $("#monthPrev").disabled = key === PLAN_MONTHS[0];
+  $("#monthNext").disabled = key === PLAN_MONTHS.at(-1);
 
   const cols = [
-    ["Saved this month", money(p.saved), "got"],
-    ["Monthly target", money(p.target), ""],
-    [p.left ? "Still to save this month" : "Month target hit! 🎉", money(p.left), "need"],
+    [isNow ? "Saved this month" : `Saved in ${short}`, money(p.saved), "got"],
+    [`Target for ${short}`, money(p.target), ""],
+    [p.left ? "Still to save" : "Target hit! 🎉", money(p.left), "need"],
   ];
   $("#monthCols").replaceChildren(...cols.map(([l, v, cls]) =>
     el("div", { class: "mcol " + cls }, el("small", { text: l }), el("b", { text: v }))));
-  const pct = p.target ? Math.min(100, Math.max(0, (p.saved / p.target) * 100)) : 100;
+  const pct = p.target ? Math.min(100, Math.max(0, (p.saved / p.target) * 100)) : (p.saved > 0 ? 100 : 0);
   $("#monthFill").style.width = pct + "%";
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
-  $("#monthLine").textContent = !p.target
-    ? "Nothing due this month. Every goal is funded or has no target yet."
-    : p.left
-      ? `${Math.floor(pct)}% of this month's target · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left · about ${money(Math.ceil(p.left / daysLeft))} a day`
-      : "You've hit this month's target. Anything extra gets you there sooner.";
 
-  // Per-goal breakdown
+  const now = new Date();
+  const daysInMonth = new Date(keyDate(key).getFullYear(), keyDate(key).getMonth() + 1, 0).getDate();
+  const daysLeft = isNow ? daysInMonth - now.getDate() + 1 : daysInMonth;
+  let line;
+  if (!p.target && !p.saved) line = "Nothing planned for this month.";
+  else if (!p.left) line = `Target for ${short} reached. Anything extra gets you there sooner.`;
+  else if (isPast) line = `${monthLabel(key)} is over: you saved ${money(p.saved)} of ${money(p.target)} (${Math.floor(pct)}%).`;
+  else if (isNow) line = `${Math.floor(pct)}% done · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left · about ${money(Math.ceil(p.left / daysLeft))} a day`;
+  else line = `Plan for ${monthLabel(key)}: save ${money(p.left)}, about ${money(Math.ceil(p.left / daysLeft))} a day.`;
+  $("#monthLine").textContent = line;
+
+  // Entries for the selected month, newest first, each removable
+  const entries = state.log.map((e, i) => ({ ...e, i })).filter(e => e.d.startsWith(key)).sort((a, b) => b.d.localeCompare(a.d) || b.i - a.i);
+  const list = $("#monthEntries");
+  list.replaceChildren(el("h3", { class: "month-h3", text: `Entries in ${monthLabel(key)}` }));
+  if (!entries.length) {
+    list.append(el("p", { class: "muted", text: "Nothing entered for this month yet. Tap + Add savings to record it." }));
+  } else {
+    for (const e of entries) {
+      const g = state.goals.find(x => x.id === e.g);
+      list.append(el("div", { class: "mentry" },
+        el("span", { class: "mentry-date", text: new Date(e.d + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" }) }),
+        el("span", { class: "mentry-goal", text: g ? `${g.emoji} ${g.title}` : "Removed goal" }),
+        el("b", { class: e.a < 0 ? "neg" : "", text: (e.a < 0 ? "−" : "+") + money(Math.abs(e.a)) }),
+        el("button", { class: "icon-btn small-x", "aria-label": "Delete this entry", title: "Delete entry", onclick: () => deleteEntry(e.i), text: "✕" })));
+    }
+  }
+
+  // Per-goal breakdown with a quick add
   const head = el("div", { class: "mrow mhead" },
-    el("span", { text: "Goal" }), el("span", { text: "Saved this month" }), el("span", { text: "Monthly target" }), el("span", { text: "Still to save" }));
+    el("span", { text: "Goal" }), el("span", { text: `Saved in ${short}` }), el("span", { text: "Target" }), el("span", { text: "Still to save" }), el("span"));
   const rows = p.rows.map(r => el("div", { class: "mrow" + (r.left ? "" : " done") },
     el("span", { class: "mgoal", text: `${r.g.emoji} ${r.g.title}` }),
-    el("span", { "data-l": "Saved this month", text: money(r.thisMonth) }),
-    el("span", { "data-l": "Monthly target", text: r.target ? money(r.target) : "—" }),
-    el("span", { "data-l": "Still to save", class: "mleft", text: r.target ? (r.left ? money(r.left) : "Done ✓") : "Funded ✓" })));
+    el("span", { "data-l": `Saved in ${short}`, text: money(r.thisMonth) }),
+    el("span", { "data-l": "Target", text: r.target ? money(r.target) : "—" }),
+    el("span", { "data-l": "Still to save", class: "mleft", text: r.ended ? "Date passed" : r.target ? (r.left ? money(r.left) : "Done ✓") : (r.g.saved >= r.g.target ? "Funded ✓" : "—") }),
+    el("button", { class: "btn btn-ghost small madd", onclick: () => openMonthDialog(r.g.id), text: "+ Add", "aria-label": `Add savings for ${r.g.title} in ${monthLabel(key)}` })));
   $("#monthTable").replaceChildren(head, ...(rows.length ? rows : [el("p", { class: "muted", text: "Pin a dream on the board to get a monthly plan." })]));
 
-  // Last 6 months of saving (net of withdrawals)
-  const months = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const k = localDate(d).slice(0, 7);
-    months.push({ k, label: d.toLocaleDateString(undefined, { month: "short" }), v: state.log.filter(e => e.d.startsWith(k)).reduce((a, e) => a + e.a, 0) });
-  }
-  const max = Math.max(1, ...months.map(m => Math.max(0, m.v)));
-  $("#monthBars").replaceChildren(...months.map(m => el("div", { class: "mbar" + (m.k === p.key ? " now" : "") },
-    el("span", { class: "mbar-label", text: m.label }),
-    el("span", { class: "mbar-track" }, el("span", { class: "mbar-fill", style: { width: (Math.max(0, m.v) / max) * 100 + "%" } })),
-    el("b", { text: money(m.v) }))));
+  // All 13 months at a glance; tap one to open it
+  $("#monthBars").replaceChildren(...PLAN_MONTHS.map(k => {
+    const mp = monthPlan(k);
+    const done = mp.target ? mp.saved >= mp.target : mp.saved > 0;
+    const w = mp.target ? Math.min(100, Math.max(0, (mp.saved / mp.target) * 100)) : (mp.saved > 0 ? 100 : 0);
+    return el("button", {
+      type: "button",
+      class: "mbar" + (k === key ? " sel" : "") + (k === nowKey ? " now" : "") + (done ? " hit" : ""),
+      "aria-pressed": String(k === key),
+      "aria-label": `${monthLabel(k)}: saved ${money(mp.saved)} of ${money(mp.target)}`,
+      onclick: () => { selectedMonth = k; renderMonth(); },
+    },
+      el("span", { class: "mbar-label", text: monthLabel(k, { month: "short", year: "2-digit" }) }),
+      el("span", { class: "mbar-track" }, el("span", { class: "mbar-fill", style: { width: w + "%" } })),
+      el("span", { class: "mbar-val" }, el("b", { text: money(mp.saved) }), el("small", { text: " / " + money(mp.target) })));
+  }));
 }
+
+function deleteEntry(i) {
+  const e = state.log[i];
+  if (!e) return;
+  const g = state.goals.find(x => x.id === e.g);
+  if (g) g.saved = Math.max(0, g.saved - e.a);
+  state.log.splice(i, 1);
+  commit();
+  toast("Entry deleted");
+}
+
+function openMonthDialog(goalId = null) {
+  if (!state.goals.length) { toast("Pin a dream on the board first"); return; }
+  const f = $("#monthForm");
+  f.reset();
+  const ms = f.elements.month, gs = f.elements.goal;
+  ms.replaceChildren(...PLAN_MONTHS.map(k => el("option", { value: k, text: monthLabel(k) })));
+  ms.value = selectedMonth;
+  gs.replaceChildren(...state.goals.map(g => el("option", { value: g.id, text: `${g.emoji} ${g.title}` })));
+  if (goalId) gs.value = goalId;
+  $("#monthDialog").showModal();
+  f.elements.amount.focus();
+}
+
+$("#monthDialog").addEventListener("close", () => {
+  const action = $("#monthDialog").returnValue;
+  if (action !== "add" && action !== "withdraw") return;
+  const f = $("#monthForm").elements;
+  const g = state.goals.find(x => x.id === f.goal.value);
+  const amt = Math.abs(Number(f.amount.value));
+  const key = f.month.value;
+  if (!g || !amt || !PLAN_MONTHS.includes(key)) return;
+  // Date the entry today if it's this month, otherwise the 1st of that month
+  const date = key === currentKey() ? localDate() : key + "-01";
+  const wasDone = g.saved >= g.target;
+  const before = g.saved;
+  g.saved = action === "add" ? g.saved + amt : Math.max(0, g.saved - amt);
+  logMove(g.id, g.saved - before, date);
+  selectedMonth = key;
+  if (action === "add") dropCoin();
+  if (!wasDone && g.saved >= g.target) { confetti(); toast(`🎉 "${g.title}" is FULLY FUNDED!`); }
+  else toast(`${action === "add" ? "+" : "−"}${money(amt)} for ${g.title} in ${monthLabel(key)}`);
+  commit();
+});
+
+$("#addMonthBtn").addEventListener("click", () => openMonthDialog());
+$("#monthPrev").addEventListener("click", () => {
+  const i = PLAN_MONTHS.indexOf(selectedMonth);
+  if (i > 0) { selectedMonth = PLAN_MONTHS[i - 1]; renderMonth(); }
+});
+$("#monthNext").addEventListener("click", () => {
+  const i = PLAN_MONTHS.indexOf(selectedMonth);
+  if (i < PLAN_MONTHS.length - 1) { selectedMonth = PLAN_MONTHS[i + 1]; renderMonth(); }
+});
 
 function renderStats() {
   const saved = state.goals.reduce((a, g) => a + g.saved, 0);
@@ -385,7 +495,7 @@ function goalCard(g, i) {
   if (done) plan = el("p", { class: "plan" }, "🎉 Fully funded — go live it!");
   else if (months <= 0) plan = el("p", { class: "plan" }, "Target date passed · ", el("strong", { text: money(left) }), " to go");
   else {
-    const perMonth = left / Math.max(1, months);
+    const perMonth = left / Math.max(1, monthSpan(currentKey(), g.deadline.slice(0, 7)));
     const perWeek = left / Math.max(1, months * 4.345);
     plan = el("p", { class: "plan" },
       el("strong", { text: money(Math.ceil(perMonth)) }), "/month · ",

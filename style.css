@@ -564,3 +564,51 @@ body { overflow-x: clip; }
   .topbar .currency { margin-left: 0; }
   .currency select { padding: .25rem .45rem; font-size: .85rem; }
 }
+
+/* ---------- Monthly savings: navigation, 13-month list, entries ---------- */
+.month-nav { display: flex; align-items: center; gap: .7rem; margin-bottom: 1rem; }
+.month-name { font-family: var(--hand); font-weight: 700; font-size: 1.9rem; color: var(--tomato); min-width: 0; }
+.month-nav .icon-btn { width: 44px; height: 44px; font-size: 1.4rem; line-height: 1; background: var(--paper-2); }
+.month-nav .icon-btn:disabled { opacity: .3; cursor: default; }
+.month-hint { margin: 0; font-size: .82rem; }
+.mbars { gap: .2rem; }
+button.mbar {
+  font: inherit; color: inherit; background: transparent; border: 2px solid transparent; border-radius: 10px;
+  padding: .3rem .45rem; cursor: pointer; width: 100%; text-align: left;
+  grid-template-columns: 3.6rem minmax(0, 1fr) auto;
+}
+button.mbar:hover { background: var(--paper); }
+button.mbar.sel { border-color: var(--ink); background: var(--paper); }
+.mbar.now .mbar-label { font-weight: 700; color: var(--tomato); }
+.mbar.now .mbar-fill { background: var(--tomato); }
+.mbar.hit .mbar-fill { background: var(--sage); }
+.mbar-val { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mbar-val b { font-size: .9rem; }
+.mbar-val small { color: var(--muted); font-size: .75rem; }
+.mbar b { min-width: 0; }
+.mentries { border-top: 2px dashed rgba(42,33,29,.15); padding-top: .8rem; display: flex; flex-direction: column; gap: .35rem; }
+.mentries .month-h3 { font-size: 1rem; margin-bottom: .2rem; }
+.mentries p { margin: 0; font-size: .9rem; }
+.mentry { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto 36px; gap: .5rem; align-items: center; font-size: .92rem; }
+.mentry-date { color: var(--muted); font-size: .82rem; }
+.mentry-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mentry b { color: var(--sage); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mentry b.neg { color: var(--tomato); }
+.icon-btn.small-x { width: 32px; height: 32px; font-size: .8rem; }
+.mrow { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; }
+.madd { white-space: nowrap; }
+.field-select { font: inherit; font-size: 16px; border: 2px solid var(--ink); border-radius: 10px; padding: .55rem .7rem; background: var(--paper-2); color: var(--ink); }
+@media (max-width: 600px) {
+  .month-name { font-size: 1.5rem; flex: 1; text-align: center; }
+  .mrow { grid-template-columns: minmax(0, 1fr); }
+  .madd { justify-self: start; margin-top: .3rem; padding: .45rem .9rem; }
+  .icon-btn.small-x { width: 40px; height: 40px; }
+  .mentry { grid-template-columns: 3rem minmax(0, 1fr) auto 40px; }
+  button.mbar { grid-template-columns: 3.2rem minmax(0, 1fr) auto; padding: .45rem .4rem; }
+}
+.mbar-label { white-space: nowrap; }
+@media (max-width: 600px) {
+  button.mbar { grid-template-columns: 3.3rem minmax(24px, 1fr) auto; gap: .45rem; }
+  .mbar-val b { font-size: .85rem; }
+  .mbar-val small { font-size: .7rem; }
+}

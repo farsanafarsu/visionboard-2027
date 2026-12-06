@@ -78,20 +78,28 @@
       <div class="stat"><small>Save per month</small><b id="st-month">0</b></div>
     </section>
 
-    <!-- THIS MONTH -->
+    <!-- MONTHLY SAVINGS -->
     <section id="month" class="section">
       <div class="section-head">
-        <h2>This month <span class="hand" id="monthName"></span></h2>
+        <h2>Monthly savings <span class="hand">Dec 2026 → Dec 2027</span></h2>
+        <button class="btn btn-ink" id="addMonthBtn">+ Add savings</button>
+      </div>
+      <div class="month-nav">
+        <button class="icon-btn" id="monthPrev" aria-label="Previous month">‹</button>
+        <span class="month-name" id="monthName" aria-live="polite"></span>
+        <button class="icon-btn" id="monthNext" aria-label="Next month">›</button>
       </div>
       <div class="month-grid">
         <div class="month-card">
           <div class="money-cols" id="monthCols"></div>
           <div class="meter"><div class="meter-fill month-fill" id="monthFill"></div></div>
           <p class="muted month-line" id="monthLine"></p>
+          <div class="mentries" id="monthEntries"></div>
         </div>
         <div class="month-card">
-          <h3 class="month-h3">Saved per month</h3>
+          <h3 class="month-h3">All 13 months</h3>
           <div id="monthBars" class="mbars"></div>
+          <p class="muted month-hint">Tap a month to open it. Bars show saved vs that month's target.</p>
         </div>
       </div>
       <div class="month-table" id="monthTable"></div>
@@ -238,6 +246,27 @@
         <button value="cancel" formnovalidate class="btn btn-ghost">Cancel</button>
         <button value="withdraw" class="btn btn-ghost">− Withdraw</button>
         <button value="add" class="btn btn-ink">+ Add to jar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MONTH SAVINGS DIALOG -->
+  <dialog id="monthDialog">
+    <form method="dialog" id="monthForm" class="dialog-form">
+      <h3>Add savings</h3>
+      <label>Month
+        <select name="month" class="field-select"></select>
+      </label>
+      <label>Goal
+        <select name="goal" class="field-select"></select>
+      </label>
+      <label>Amount
+        <input name="amount" type="number" min="0.01" step="any" required />
+      </label>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate class="btn btn-ghost">Cancel</button>
+        <button value="withdraw" class="btn btn-ghost">− Took out</button>
+        <button value="add" class="btn btn-ink">+ Add</button>
       </div>
     </form>
   </dialog>
