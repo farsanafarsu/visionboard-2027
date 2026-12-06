@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vision 2027 · Savings Board</title>
+  <meta name="description" content="A creative vision board to plan, track and celebrate your savings goals for 2027." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,900;1,9..144,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <a href="#top" class="logo">Vision<span>✦</span>2027</a>
+    <nav>
+      <a href="#board">Board</a>
+      <a href="#jar">Jar</a>
+      <a href="#challenge">52 Weeks</a>
+      <a href="#mantra">Mantra</a>
+    </nav>
+    <label class="currency">
+      <span class="sr-only">Currency</span>
+      <select id="currency" aria-label="Currency">
+        <option value="$">$ USD</option>
+        <option value="₹">₹ INR</option>
+        <option value="€">€ EUR</option>
+        <option value="£">£ GBP</option>
+        <option value="¥">¥ JPY</option>
+        <option value="AED ">AED</option>
+      </select>
+    </label>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-text">
+        <p class="kicker">my savings vision board</p>
+        <h1 class="year" aria-label="2027">
+          <span>2</span><span>0</span><span>2</span><span>7</span>
+        </h1>
+        <p class="tagline">Dream it. <em>Save it.</em> Live it.</p>
+        <div class="countdown" id="countdown" aria-live="polite">
+          <div><b id="cd-d">0</b><small>days</small></div>
+          <div><b id="cd-h">0</b><small>hrs</small></div>
+          <div><b id="cd-m">0</b><small>min</small></div>
+          <div><b id="cd-s">0</b><small>sec</small></div>
+        </div>
+        <p class="cd-label" id="cd-label">until 2027 begins</p>
+      </div>
+      <div class="stickers" aria-hidden="true">
+        <span class="sticker s1">saving<br/>era ✦</span>
+        <span class="sticker s2">💸</span>
+        <span class="sticker s3">future me<br/>says thanks</span>
+        <span class="sticker s4">★</span>
+      </div>
+    </section>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <span>save ✦ dream ✦ grow ✦ invest in me ✦ small steps ✦ big life ✦ 2027 ✦ </span>
+        <span>save ✦ dream ✦ grow ✦ invest in me ✦ small steps ✦ big life ✦ 2027 ✦ </span>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <section class="stats" aria-label="Savings summary">
+      <div class="stat"><small>Total saved</small><b id="st-saved">0</b></div>
+      <div class="stat"><small>Still to go</small><b id="st-togo">0</b></div>
+      <div class="stat"><small>Dreams achieved</small><b id="st-done">0/0</b></div>
+      <div class="stat"><small>Save per month</small><b id="st-month">0</b></div>
+    </section>
+
+    <!-- BOARD -->
+    <section id="board" class="section">
+      <div class="section-head">
+        <h2>The Board <span class="hand">pin your dreams</span></h2>
+        <button class="btn btn-ink" id="addGoalBtn">+ Add a dream</button>
+      </div>
+      <div class="cork">
+        <div class="cards" id="cards"></div>
+      </div>
+    </section>
+
+    <!-- JAR -->
+    <section id="jar" class="section jar-section">
+      <div class="jar-wrap">
+        <div class="coin-drop" id="coinDrop"></div>
+        <svg class="jar" viewBox="0 0 200 270" role="img" aria-labelledby="jarTitle">
+          <title id="jarTitle">Savings jar</title>
+          <defs>
+            <clipPath id="jarClip">
+              <path d="M55 45 H145 V62 Q175 75 175 110 V215 Q175 250 140 250 H60 Q25 250 25 215 V110 Q25 75 55 62 Z" />
+            </clipPath>
+          </defs>
+          <g clip-path="url(#jarClip)">
+            <rect x="0" y="0" width="200" height="270" fill="#fffaf1" />
+            <g id="liquid" class="liquid">
+              <path class="wave wave-back" d="M-200 0 Q-175 -9 -150 0 T-100 0 T-50 0 T0 0 T50 0 T100 0 T150 0 T200 0 T250 0 T300 0 V300 H-200 Z" />
+              <path class="wave wave-front" d="M-200 4 Q-175 -5 -150 4 T-100 4 T-50 4 T0 4 T50 4 T100 4 T150 4 T200 4 T250 4 T300 4 V300 H-200 Z" />
+            </g>
+          </g>
+          <path class="jar-outline" d="M55 45 H145 V62 Q175 75 175 110 V215 Q175 250 140 250 H60 Q25 250 25 215 V110 Q25 75 55 62 Z" />
+          <path class="jar-shine" d="M42 115 Q40 170 46 210" />
+          <rect class="jar-lid" x="48" y="24" width="104" height="24" rx="7" />
+          <rect class="jar-label" x="62" y="128" width="76" height="48" rx="5" />
+          <text x="100" y="152" class="jar-pct" id="jarPct">0%</text>
+          <text x="100" y="168" class="jar-sub">of all goals</text>
+        </svg>
+      </div>
+      <div class="jar-text">
+        <h2>The Jar</h2>
+        <p class="hand big" id="jarLine">Every coin counts.</p>
+        <p id="jarDetail" class="muted"></p>
+        <div class="jar-legend" id="jarLegend"></div>
+      </div>
+    </section>
+
+    <!-- 52 WEEK CHALLENGE -->
+    <section id="challenge" class="section">
+      <div class="section-head">
+        <h2>52-Week Challenge <span class="hand">week 1 = 1×, week 52 = 52×</span></h2>
+        <label class="base-input">
+          Base amount
+          <input type="number" id="challengeBase" min="1" step="1" value="10" />
+        </label>
+      </div>
+      <div class="challenge-meter">
+        <div class="meter"><div class="meter-fill" id="chFill"></div></div>
+        <p><b id="chSaved">0</b> saved of <b id="chTotal">0</b> · <span id="chCount">0</span>/52 weeks</p>
+      </div>
+      <div class="envelopes" id="envelopes"></div>
+    </section>
+
+    <!-- MANTRA -->
+    <section id="mantra" class="section mantra">
+      <p class="mantra-kicker">2027 money mantra</p>
+      <blockquote id="mantraText">I am building a life I don't need a vacation from.</blockquote>
+      <button class="btn btn-ghost" id="mantraBtn">↻ new mantra</button>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Made for future me ✦ data stays in this browser</p>
+    <div class="footer-actions">
+      <button class="btn btn-ghost small" id="exportBtn">Copy backup</button>
+      <label class="btn btn-ghost small">
+        Import backup
+        <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" hidden />
+      </label>
+      <button class="btn btn-ghost small danger" id="resetBtn">Reset all</button>
+    </div>
+  </footer>
+
+  <!-- GOAL DIALOG -->
+  <dialog id="goalDialog">
+    <form method="dialog" id="goalForm" class="dialog-form">
+      <h3 id="goalDialogTitle">Pin a new dream</h3>
+      <div class="row">
+        <label class="emoji-field">Icon
+          <input name="emoji" maxlength="4" value="✨" required />
+        </label>
+        <label class="grow">What are you saving for?
+          <input name="title" maxlength="40" placeholder="Trip to Bali" required />
+        </label>
+      </div>
+      <div class="emoji-picks" id="emojiPicks"></div>
+      <div class="row">
+        <label class="grow">Target amount
+          <input name="target" type="number" min="1" step="any" required />
+        </label>
+        <label class="grow" id="savedField">Already saved
+          <input name="saved" type="number" min="0" step="any" value="0" />
+        </label>
+      </div>
+      <label>Target date
+        <input name="deadline" type="date" value="2027-12-31" required />
+      </label>
+      <fieldset class="swatches">
+        <legend>Card colour</legend>
+        <div id="swatchList"></div>
+      </fieldset>
+      <div class="img-field">
+        <label>Photo <span class="muted">(optional, for that dreamy pic)</span>
+          <input name="imageFile" type="file" accept="image/*" />
+        </label>
+        <button type="button" class="btn btn-ghost small" id="clearImg" hidden>Remove photo</button>
+      </div>
+      <label>Why it matters <span class="muted">(optional)</span>
+        <input name="note" maxlength="80" placeholder="because sunsets hit different there" />
+      </label>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate class="btn btn-ghost">Cancel</button>
+        <button value="save" class="btn btn-ink">Pin it ✦</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DEPOSIT DIALOG -->
+  <dialog id="depositDialog">
+    <form method="dialog" id="depositForm" class="dialog-form">
+      <h3 id="depositTitle">Add money</h3>
+      <p class="muted" id="depositInfo"></p>
+      <label>Amount
+        <input name="amount" type="number" min="0.01" step="any" required />
+      </label>
+      <div class="quick" id="quickAmounts"></div>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate class="btn btn-ghost">Cancel</button>
+        <button value="withdraw" class="btn btn-ghost">− Withdraw</button>
+        <button value="add" class="btn btn-ink">+ Add to jar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- CONFIRM DIALOG -->
+  <dialog id="confirmDialog">
+    <form method="dialog" class="dialog-form">
+      <h3>Are you sure?</h3>
+      <p id="confirmText"></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn btn-ghost">Keep it</button>
+        <button value="ok" class="btn btn-ink">Yes, do it</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

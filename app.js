@@ -1,0 +1,533 @@
+/* Vision 2027 · savings vision board
+   Everything is stored in localStorage under STORE_KEY. */
+
+const STORE_KEY = "vb2027:v1";
+const COLORS = ["#e4572e", "#f3a712", "#6b8f71", "#4f74b0", "#f09bb3", "#a48fd1", "#2a211d"];
+const EMOJIS = ["✈️", "🏡", "🚗", "💻", "🎓", "💍", "🛟", "🌴", "📷", "🎸", "👶", "🐶", "💪", "📚", "🏝️", "💎"];
+const MANTRAS = [
+  "I am building a life I don't need a vacation from.",
+  "Small deposits, giant dreams.",
+  "Future me is already proud.",
+  "I pay myself first.",
+  "Money flows to me with ease and stays with intention.",
+  "Every 'no' to a want is a 'yes' to a dream.",
+  "Slow money is still money.",
+  "I am the CEO of my savings.",
+  "2027: soft life, strong savings.",
+  "Consistency over intensity.",
+];
+
+const seedGoals = () => [
+  { id: uid(), title: "Japan in cherry blossom season", emoji: "🌸", target: 4000, saved: 1250, deadline: "2027-03-25", color: COLORS[4], image: "", note: "ramen, temples & sakura" },
+  { id: uid(), title: "Emergency fund", emoji: "🛟", target: 6000, saved: 2400, deadline: "2027-12-31", color: COLORS[2], image: "", note: "peace of mind is priceless" },
+  { id: uid(), title: "New laptop", emoji: "💻", target: 1500, saved: 1500, deadline: "2027-06-30", color: COLORS[3], image: "", note: "for the side hustle" },
+  { id: uid(), title: "Dream home fund", emoji: "🏡", target: 20000, saved: 3100, deadline: "2027-12-31", color: COLORS[1], image: "", note: "a balcony full of plants" },
+];
+
+function uid() { return Math.random().toString(36).slice(2, 10); }
+
+/* ---------------- State ---------------- */
+let state = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return normalize(JSON.parse(raw));
+  } catch (e) { console.warn("Could not load saved data", e); }
+  return { currency: "$", goals: seedGoals(), challenge: { base: 10, done: [] } };
+}
+function normalize(s) {
+  return {
+    currency: typeof s.currency === "string" ? s.currency : "$",
+    goals: Array.isArray(s.goals) ? s.goals.filter(g => g && g.title).map(g => ({
+      id: String(g.id || uid()),
+      title: String(g.title).slice(0, 40),
+      emoji: String(g.emoji || "✨").slice(0, 4),
+      target: Math.max(1, Number(g.target) || 1),
+      saved: Math.max(0, Number(g.saved) || 0),
+      deadline: /^\d{4}-\d{2}-\d{2}$/.test(g.deadline) ? g.deadline : "2027-12-31",
+      color: COLORS.includes(g.color) ? g.color : COLORS[0],
+      image: typeof g.image === "string" ? g.image : "",
+      note: typeof g.note === "string" ? g.note.slice(0, 80) : "",
+    })) : [],
+    challenge: {
+      base: Math.max(1, Number(s.challenge?.base) || 10),
+      done: Array.isArray(s.challenge?.done) ? s.challenge.done.filter(n => Number.isInteger(n) && n >= 1 && n <= 52) : [],
+    },
+  };
+}
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+  catch (e) { toast("Couldn't save in this browser. Use Copy backup to keep your data."); }
+}
+
+/* ---------------- Helpers ---------------- */
+const $ = (sel) => document.querySelector(sel);
+function money(n) {
+  const v = Math.round(n * 100) / 100;
+  const opts = Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return state.currency + v.toLocaleString(undefined, opts);
+}
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") node.className = v;
+    else if (k === "style") Object.assign(node.style, v);
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "text") node.textContent = v;
+    else node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+}
+function monthsUntil(dateStr) {
+  const end = new Date(dateStr + "T23:59:59");
+  return (end - new Date()) / (1000 * 60 * 60 * 24 * 30.44);
+}
+function tiltFor(id) {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return ((Math.abs(h) % 70) / 10 - 3.5).toFixed(1) + "deg";
+}
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 2800);
+}
+
+/* ---------------- Render ---------------- */
+function renderAll() {
+  $("#currency").value = state.currency;
+  renderStats();
+  renderBoard();
+  renderJar();
+  renderChallenge();
+}
+
+function renderStats() {
+  const saved = state.goals.reduce((a, g) => a + g.saved, 0);
+  const target = state.goals.reduce((a, g) => a + g.target, 0);
+  const done = state.goals.filter(g => g.saved >= g.target).length;
+  const perMonth = state.goals.reduce((a, g) => {
+    const left = g.target - g.saved;
+    if (left <= 0) return a;
+    return a + left / Math.max(1, monthsUntil(g.deadline));
+  }, 0);
+  $("#st-saved").textContent = money(saved);
+  $("#st-togo").textContent = money(Math.max(0, target - saved));
+  $("#st-done").textContent = `${done}/${state.goals.length}`;
+  $("#st-month").textContent = money(Math.ceil(perMonth));
+}
+
+function renderBoard() {
+  const wrap = $("#cards");
+  wrap.replaceChildren();
+  state.goals.forEach((g, i) => wrap.append(goalCard(g, i)));
+  wrap.append(el("button", { class: "add-card", onclick: () => openGoalDialog() },
+    el("div", {}, el("span", { text: "+" }), "pin a new dream")));
+}
+
+function goalCard(g, i) {
+  const pct = Math.min(100, (g.saved / g.target) * 100);
+  const left = Math.max(0, g.target - g.saved);
+  const months = monthsUntil(g.deadline);
+  const done = g.saved >= g.target;
+
+  let plan;
+  if (done) plan = el("p", { class: "plan" }, "🎉 Fully funded — go live it!");
+  else if (months <= 0) plan = el("p", { class: "plan" }, "Target date passed · ", el("strong", { text: money(left) }), " to go");
+  else {
+    const perMonth = left / Math.max(1, months);
+    const perWeek = left / Math.max(1, months * 4.345);
+    plan = el("p", { class: "plan" },
+      el("strong", { text: money(Math.ceil(perMonth)) }), "/month · ",
+      el("strong", { text: money(Math.ceil(perWeek)) }), "/week",
+      el("br"),
+      "by " + new Date(g.deadline + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }));
+  }
+
+  const pic = el("div", { class: "card-pic" }, el("span", { class: "emoji", text: g.emoji }));
+  if (g.image) {
+    const img = el("img", { src: g.image, alt: g.title, loading: "lazy", referrerpolicy: "no-referrer" });
+    img.addEventListener("error", () => img.remove());
+    pic.append(img);
+  }
+  pic.append(el("span", { class: "pct", text: Math.floor(pct) + "%" }));
+
+  const card = el("article", {
+    class: "card",
+    style: { animationDelay: i * 60 + "ms" },
+  },
+    pic,
+    el("h3", { text: g.title }),
+    g.note ? el("p", { class: "note", text: g.note }) : null,
+    el("div", { class: "amounts" }, el("b", { text: money(g.saved) }), el("span", { text: "of " + money(g.target) })),
+    el("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": Math.floor(pct), "aria-label": g.title + " progress" },
+      el("span")),
+    plan,
+    el("div", { class: "card-actions" },
+      el("button", { class: "btn add", onclick: () => openDeposit(g.id), text: done ? "+ Add extra" : "+ Add money" }),
+      el("button", { class: "icon-btn", title: "Edit", "aria-label": "Edit " + g.title, onclick: () => openGoalDialog(g.id), text: "✎" }),
+      el("button", { class: "icon-btn", title: "Remove", "aria-label": "Remove " + g.title, onclick: () => removeGoal(g.id), text: "✕" }),
+    ),
+    done ? el("div", { class: "stamp", text: "ACHIEVED" }) : null,
+  );
+  // custom properties need setProperty
+  card.style.setProperty("--tilt", tiltFor(g.id));
+  card.style.setProperty("--accent", g.color);
+  requestAnimationFrame(() => { card.querySelector(".progress span").style.width = pct + "%"; });
+  return card;
+}
+
+function renderJar() {
+  const saved = state.goals.reduce((a, g) => a + g.saved, 0);
+  const target = state.goals.reduce((a, g) => a + g.target, 0);
+  const pct = target ? Math.min(1, saved / target) : 0;
+  const top = 250 - 6 - pct * 184; // liquid surface y inside the jar
+  $("#liquid").style.transform = `translateY(${top}px)`;
+  $("#jarPct").textContent = Math.round(pct * 100) + "%";
+
+  const lines = [
+    [0, "An empty jar is just a beginning."],
+    [0.1, "The first coins are the bravest."],
+    [0.3, "Look at you, building momentum!"],
+    [0.5, "Halfway there — keep stacking."],
+    [0.75, "So close you can taste it."],
+    [1, "Jar full. Dreams funded. ✦"],
+  ];
+  $("#jarLine").textContent = lines.filter(([t]) => pct >= t).pop()[1];
+  $("#jarDetail").textContent = target
+    ? `${money(saved)} saved across ${state.goals.length} dream${state.goals.length === 1 ? "" : "s"}, out of ${money(target)} total.`
+    : "Pin your first dream on the board to start filling the jar.";
+
+  const legend = $("#jarLegend");
+  legend.replaceChildren(...state.goals.map(g => {
+    const p = Math.min(100, (g.saved / g.target) * 100);
+    return el("div", { class: "legend-row" },
+      el("span", { class: "dot", style: { background: g.color } }),
+      el("span", { text: `${g.emoji} ${g.title}` }),
+      el("b", { text: Math.floor(p) + "%" }),
+      el("div", { class: "legend-bar" }, el("span", { style: { width: p + "%", background: g.color } })),
+    );
+  }));
+}
+
+function weekOfChallenge() {
+  // Week 1 starts Jan 1 2027; before that we highlight week 1.
+  const start = new Date("2027-01-01T00:00:00");
+  const w = Math.floor((new Date() - start) / (7 * 864e5)) + 1;
+  return Math.min(52, Math.max(1, w));
+}
+
+function renderChallenge() {
+  const { base, done } = state.challenge;
+  $("#challengeBase").value = base;
+  const total = base * (52 * 53) / 2;
+  const savedAmt = done.reduce((a, w) => a + w * base, 0);
+  $("#chFill").style.width = (savedAmt / total) * 100 + "%";
+  $("#chSaved").textContent = money(savedAmt);
+  $("#chTotal").textContent = money(total);
+  $("#chCount").textContent = done.length;
+
+  const current = weekOfChallenge();
+  const grid = $("#envelopes");
+  grid.replaceChildren();
+  for (let w = 1; w <= 52; w++) {
+    const isDone = done.includes(w);
+    grid.append(el("button", {
+      class: "env" + (isDone ? " done" : "") + (w === current ? " current" : ""),
+      "aria-pressed": String(isDone),
+      "aria-label": `Week ${w}, ${money(w * base)}${isDone ? ", saved" : ""}`,
+      onclick: () => toggleWeek(w),
+    }, el("small", { text: "wk " + w }), el("b", { text: money(w * base) })));
+  }
+}
+
+/* ---------------- Actions ---------------- */
+let editingId = null;
+let depositId = null;
+
+let pendingImage = "";
+
+// form.title / form.target are the form's own attributes, so always go through .elements
+const goalFields = () => $("#goalForm").elements;
+
+function setPendingImage(src) {
+  pendingImage = src || "";
+  $("#clearImg").hidden = !pendingImage;
+}
+
+function openGoalDialog(id = null) {
+  editingId = id;
+  const form = $("#goalForm");
+  form.reset();
+  const E = goalFields();
+  const g = id ? state.goals.find(x => x.id === id) : null;
+  $("#goalDialogTitle").textContent = g ? "Edit this dream" : "Pin a new dream";
+  $("#savedField").style.display = g ? "none" : "";
+  E.emoji.value = g?.emoji ?? "✨";
+  E.title.value = g?.title ?? "";
+  E.target.value = g?.target ?? "";
+  E.saved.value = 0;
+  E.deadline.value = g?.deadline ?? "2027-12-31";
+  E.note.value = g?.note ?? "";
+  setPendingImage(g?.image);
+  const color = g?.color ?? COLORS[state.goals.length % COLORS.length];
+  form.querySelector(`input[name=color][value="${color}"]`).checked = true;
+  $("#goalDialog").showModal();
+}
+
+// Shrink uploaded photos to a small JPEG data URL so they fit in localStorage
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 640 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.78));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
+    img.src = url;
+  });
+}
+
+goalFields().imageFile.addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try { setPendingImage(await readImage(file)); }
+  catch { toast("Couldn't read that image, try a JPG or PNG."); }
+});
+$("#clearImg").addEventListener("click", () => {
+  setPendingImage("");
+  goalFields().imageFile.value = "";
+});
+
+$("#goalDialog").addEventListener("close", () => {
+  if ($("#goalDialog").returnValue !== "save") return;
+  const f = $("#goalForm");
+  const E = goalFields();
+  const data = {
+    emoji: E.emoji.value.trim() || "✨",
+    title: E.title.value.trim(),
+    target: Math.max(1, Number(E.target.value)),
+    deadline: E.deadline.value || "2027-12-31",
+    color: f.querySelector("input[name=color]:checked")?.value || COLORS[0],
+    image: pendingImage,
+    note: E.note.value.trim(),
+  };
+  if (!data.title) return;
+  if (editingId) {
+    Object.assign(state.goals.find(g => g.id === editingId), data);
+    toast("Dream updated ✎");
+  } else {
+    state.goals.push({ id: uid(), saved: Math.max(0, Number(E.saved.value) || 0), ...data });
+    toast(`Pinned "${data.title}" to the board 📌`);
+  }
+  commit();
+});
+
+// In-page replacement for confirm(), which sandboxed viewers block
+function askConfirm(text) {
+  return new Promise(resolve => {
+    const d = $("#confirmDialog");
+    $("#confirmText").textContent = text;
+    d.returnValue = "";
+    d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true });
+    d.showModal();
+  });
+}
+
+async function removeGoal(id) {
+  const g = state.goals.find(x => x.id === id);
+  if (!g || !(await askConfirm(`Unpin "${g.title}" from your board?`))) return;
+  state.goals = state.goals.filter(x => x.id !== id);
+  commit();
+  toast("Dream unpinned");
+}
+
+function openDeposit(id) {
+  depositId = id;
+  const g = state.goals.find(x => x.id === id);
+  const f = $("#depositForm");
+  f.reset();
+  $("#depositTitle").textContent = `${g.emoji} ${g.title}`;
+  $("#depositInfo").textContent = `${money(g.saved)} saved · ${money(Math.max(0, g.target - g.saved))} to go`;
+  const left = Math.max(0, g.target - g.saved);
+  const amounts = [10, 50, 100, 500].map(n => n * (state.currency === "₹" || state.currency === "¥" ? 10 : 1));
+  const quick = $("#quickAmounts");
+  quick.replaceChildren(...amounts.map(a => el("button", { type: "button", text: "+" + money(a), onclick: () => { f.amount.value = a; } })));
+  if (left > 0) quick.append(el("button", { type: "button", text: "Finish it: " + money(left), onclick: () => { f.amount.value = Math.round(left * 100) / 100; } }));
+  $("#depositDialog").showModal();
+  f.amount.focus();
+}
+
+$("#depositDialog").addEventListener("close", () => {
+  const action = $("#depositDialog").returnValue;
+  if (action !== "add" && action !== "withdraw") return;
+  const amt = Math.abs(Number($("#depositForm").amount.value));
+  const g = state.goals.find(x => x.id === depositId);
+  if (!g || !amt) return;
+  const wasDone = g.saved >= g.target;
+  if (action === "add") {
+    g.saved += amt;
+    dropCoin();
+    if (!wasDone && g.saved >= g.target) {
+      confetti();
+      toast(`🎉 "${g.title}" is FULLY FUNDED! You did it!`);
+    } else toast(`+${money(amt)} toward ${g.emoji} ${g.title}`);
+  } else {
+    g.saved = Math.max(0, g.saved - amt);
+    toast(`−${money(amt)} from ${g.title}`);
+  }
+  commit();
+});
+
+function toggleWeek(w) {
+  const d = state.challenge.done;
+  const i = d.indexOf(w);
+  if (i >= 0) d.splice(i, 1);
+  else {
+    d.push(w);
+    if (d.length === 52) { confetti(); toast("🏆 52 weeks complete! Legendary."); }
+    else toast(`Week ${w} sealed: +${money(w * state.challenge.base)} ✉️`);
+  }
+  commit();
+}
+
+function commit() { save(); renderAll(); }
+
+/* ---------------- Fun stuff ---------------- */
+function dropCoin() {
+  const host = $("#coinDrop");
+  for (let i = 0; i < 3; i++) {
+    const c = el("div", { class: "coin", text: state.currency.trim().slice(0, 1) });
+    c.style.animationDelay = i * 140 + "ms";
+    c.style.left = 45 + Math.random() * 10 + "%";
+    host.append(c);
+    setTimeout(() => c.remove(), 1400 + i * 140);
+  }
+}
+
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = $("#confetti");
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = innerWidth * dpr;
+  canvas.height = innerHeight * dpr;
+  ctx.scale(dpr, dpr);
+  const parts = Array.from({ length: 180 }, () => ({
+    x: innerWidth / 2 + (Math.random() - 0.5) * 200,
+    y: innerHeight * 0.35,
+    vx: (Math.random() - 0.5) * 16,
+    vy: Math.random() * -14 - 4,
+    w: 6 + Math.random() * 8,
+    h: 4 + Math.random() * 6,
+    r: Math.random() * Math.PI,
+    vr: (Math.random() - 0.5) * 0.3,
+    c: COLORS[Math.floor(Math.random() * (COLORS.length - 1))],
+  }));
+  const start = performance.now();
+  (function frame(t) {
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of parts) {
+      p.vy += 0.35; p.vx *= 0.99;
+      p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save();
+      ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    if (t - start < 3500) requestAnimationFrame(frame);
+    else ctx.clearRect(0, 0, innerWidth, innerHeight);
+  })(start);
+}
+
+function tickCountdown() {
+  const now = new Date();
+  const start27 = new Date("2027-01-01T00:00:00");
+  const end27 = new Date("2028-01-01T00:00:00");
+  let target, label;
+  if (now < start27) { target = start27; label = "until 2027 begins ✦ get ready"; }
+  else if (now < end27) { target = end27; label = "left in 2027 ✦ make them count"; }
+  else { target = now; label = "2027 is a wrap. What a year!"; }
+  const diff = Math.max(0, target - now);
+  $("#cd-d").textContent = Math.floor(diff / 864e5);
+  $("#cd-h").textContent = Math.floor(diff / 36e5) % 24;
+  $("#cd-m").textContent = Math.floor(diff / 6e4) % 60;
+  $("#cd-s").textContent = Math.floor(diff / 1e3) % 60;
+  $("#cd-label").textContent = label;
+}
+
+let mantraIdx = 0;
+function nextMantra() {
+  const q = $("#mantraText");
+  q.classList.add("fade");
+  setTimeout(() => {
+    mantraIdx = (mantraIdx + 1 + Math.floor(Math.random() * (MANTRAS.length - 1))) % MANTRAS.length;
+    q.textContent = MANTRAS[mantraIdx];
+    q.classList.remove("fade");
+  }, 350);
+}
+
+/* ---------------- Wiring ---------------- */
+function buildFormBits() {
+  const picks = $("#emojiPicks");
+  EMOJIS.forEach(e => picks.append(el("button", {
+    type: "button", text: e, "aria-label": "Use " + e,
+    onclick: () => { goalFields().emoji.value = e; },
+  })));
+  const sw = $("#swatchList");
+  COLORS.forEach((c, i) => sw.append(el("label", {},
+    el("input", { type: "radio", name: "color", value: c, "aria-label": "Colour " + (i + 1) }),
+    el("span", { style: { background: c } }))));
+}
+
+$("#addGoalBtn").addEventListener("click", () => openGoalDialog());
+$("#currency").addEventListener("change", e => { state.currency = e.target.value; commit(); });
+$("#challengeBase").addEventListener("change", e => {
+  state.challenge.base = Math.max(1, Number(e.target.value) || 1);
+  commit();
+});
+$("#mantraBtn").addEventListener("click", nextMantra);
+
+$("#exportBtn").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(state));
+    toast("Backup copied. Paste it into a .txt or .json file to keep it 💾");
+  } catch {
+    toast("Your browser blocked copying. Try again from a regular tab.");
+  }
+});
+$("#importFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    state = normalize(JSON.parse(await file.text()));
+    commit();
+    toast("Backup restored ✦");
+  } catch {
+    toast("That file doesn't look like a Vision 2027 backup.");
+  }
+  e.target.value = "";
+});
+$("#resetBtn").addEventListener("click", async () => {
+  if (!(await askConfirm("Clear every dream, deposit and challenge week? This can't be undone."))) return;
+  state = { currency: state.currency, goals: [], challenge: { base: 10, done: [] } };
+  commit();
+  toast("Fresh board. Fresh start.");
+});
+
+buildFormBits();
+renderAll();
+tickCountdown();
+setInterval(tickCountdown, 1000);
+setInterval(() => { if (!document.hidden) nextMantra(); }, 9000);
