@@ -58,7 +58,7 @@ function normalize(s) {
       saved: Math.max(0, Number(g.saved) || 0),
       deadline: /^\d{4}-\d{2}-\d{2}$/.test(g.deadline) ? g.deadline : "2027-12-31",
       color: COLORS.includes(g.color) ? g.color : COLORS[0],
-      image: typeof g.image === "string" ? g.image : "",
+      image: typeof g.image === "string" && g.image.startsWith("data:image/") ? g.image : "",
       note: typeof g.note === "string" ? g.note.slice(0, 80) : "",
     })) : [],
     challenge: {
@@ -69,7 +69,122 @@ function normalize(s) {
 }
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-  catch (e) { toast("Couldn't save in this browser. Use Copy backup to keep your data."); }
+  catch (e) { if (!cloud.ready) toast("Couldn't save in this browser. Use Copy backup to keep your data."); }
+  cloud.changedBeforeReady = cloud.changedBeforeReady || !cloud.ready;
+  scheduleCloudSave();
+}
+
+/* ---------------- Account storage ----------------
+   On the hosted claude.ai page each signed-in person gets a private board
+   at data/users/<their id>/: one "board" document for goals and settings,
+   plus one "img-<goalId>" document per photo (keeps each doc well under
+   the 256 KiB limit). Anywhere else (localhost, a file) we fall back to
+   localStorage only. */
+const cloud = { ready: false, col: null, imgs: {}, timer: null, chain: Promise.resolve(), changedBeforeReady: false, readOnly: false };
+
+function setSync(mode, text) {
+  const s = $("#sync");
+  s.dataset.mode = mode;
+  s.textContent = text;
+}
+
+async function initCloud() {
+  if (!window.claude || typeof window.claude.use !== "function") {
+    setSync("local", "Saved on this device");
+    return;
+  }
+  setSync("busy", "Connecting to your account…");
+  const slow = setTimeout(() => setSync("warn", "Account not reachable yet, saving on this device"), 10000);
+  try {
+    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    const id = db && user ? await user.id() : null;
+    if (!id) {
+      clearTimeout(slow);
+      setSync("local", "Sign in to claude.ai to save to your account");
+      return;
+    }
+    user.me().then(p => {
+      const first = (p && p.name || "").trim().split(/\s+/)[0];
+      if (first) $("#kicker").textContent = `${first}'s savings vision board`;
+    }).catch(() => {});
+
+    cloud.col = db.collection("data/users/" + id);
+    const qs = await cloud.col.get();
+    clearTimeout(slow);
+    const docs = Object.fromEntries(qs.docs.map(d => [d.id, d.data()]));
+    const board = docs.board?.state;
+
+    if (board && !cloud.changedBeforeReady) {
+      // Account already has a board: it wins over this browser's copy.
+      const imgs = {};
+      for (const [k, v] of Object.entries(docs)) {
+        if (k.startsWith("img-") && typeof v?.src === "string") imgs[k.slice(4)] = v.src;
+      }
+      const loaded = normalize({
+        ...board,
+        goals: (board.goals || []).map(g => ({ ...g, image: imgs[g.id] || "" })),
+      });
+      cloud.imgs = Object.fromEntries(loaded.goals.filter(g => g.image).map(g => [g.id, g.image]));
+      state = loaded;
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
+      renderAll();
+      cloud.ready = true;
+      setSync("cloud", "Saved to your account");
+    } else {
+      // First visit with this account: move this browser's board into it.
+      cloud.imgs = Object.fromEntries(Object.entries(docs)
+        .filter(([k, v]) => k.startsWith("img-") && v?.src).map(([k, v]) => [k.slice(4), v.src]));
+      cloud.ready = true;
+      await queueCloudWrite();
+    }
+  } catch (e) {
+    clearTimeout(slow);
+    console.warn("Account storage unavailable", e);
+    setSync("warn", "Couldn't reach your account, saving on this device");
+  }
+}
+
+function scheduleCloudSave() {
+  if (!cloud.ready || cloud.readOnly) return;
+  setSync("busy", "Saving…");
+  clearTimeout(cloud.timer);
+  cloud.timer = setTimeout(queueCloudWrite, 500);
+}
+
+// One write at a time: each save waits for the previous one.
+function queueCloudWrite() {
+  cloud.chain = cloud.chain.then(writeCloud, writeCloud);
+  return cloud.chain;
+}
+
+async function writeCloud() {
+  if (!cloud.ready || cloud.readOnly) return;
+  try {
+    const board = { ...state, goals: state.goals.map(({ image, ...g }) => g) };
+    await cloud.col.doc("board").set({ state: board, savedAt: new Date().toISOString() });
+    for (const g of state.goals) {
+      if ((cloud.imgs[g.id] || "") === g.image) continue;
+      if (g.image) await cloud.col.doc("img-" + g.id).set({ src: g.image });
+      else await cloud.col.doc("img-" + g.id).delete();
+      if (g.image) cloud.imgs[g.id] = g.image; else delete cloud.imgs[g.id];
+    }
+    for (const gid of Object.keys(cloud.imgs)) {
+      if (state.goals.some(g => g.id === gid)) continue;
+      await cloud.col.doc("img-" + gid).delete();
+      delete cloud.imgs[gid];
+    }
+    setSync("cloud", "Saved to your account");
+  } catch (e) {
+    console.warn("Cloud save failed", e);
+    if (e?.code === "invalid_argument") {
+      cloud.readOnly = true;
+      setSync("warn", "You can view this board but not save to it");
+    } else if (e?.code === "quota_exceeded") {
+      setSync("warn", "Account storage is full, try removing some photos");
+    } else {
+      setSync("warn", "Not saved to your account yet, will retry on your next change");
+    }
+  }
 }
 
 /* ---------------- Helpers ---------------- */
@@ -585,6 +700,7 @@ $("#resetBtn").addEventListener("click", async () => {
 
 buildFormBits();
 renderAll();
+initCloud();
 tickCountdown();
 setInterval(tickCountdown, 1000);
 setInterval(() => { if (!document.hidden) nextMantra(); }, 9000);
