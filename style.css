@@ -188,8 +188,23 @@ h2 .hand { font-size: 1.5rem; display: inline-block; transform: rotate(-3deg); m
 }
 .card h3 { font-family: var(--hand); font-size: 1.9rem; line-height: 1; margin: .6rem 0 .1rem; }
 .card .note { font-size: .85rem; color: var(--muted); margin: 0 0 .5rem; font-style: italic; }
-.card .amounts { display: flex; justify-content: space-between; font-size: .9rem; font-variant-numeric: tabular-nums; }
-.card .amounts b { font-size: 1.05rem; }
+.card .amounts { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; font-variant-numeric: tabular-nums; }
+.card .amounts > div { background: #edf3ea; border-radius: 8px; padding: .3rem .5rem; }
+.card .amounts > div.need { background: #fdebe4; text-align: right; }
+.card .amounts small { display: block; font-size: .7rem; font-weight: 700; color: var(--muted); }
+.card .amounts b { font-size: 1.02rem; white-space: nowrap; }
+.card .amounts .need b { color: var(--tomato); }
+.card .goal-line { margin: .35rem 0 0; font-size: .8rem; color: var(--muted); text-align: center; }
+
+/* Goal / Collected / Still needed columns in dialogs */
+.money-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.mcol { border: 2px solid var(--ink); border-radius: 12px; padding: .45rem .6rem; background: var(--paper); }
+.mcol small { display: block; font-size: .72rem; font-weight: 700; color: var(--muted); }
+.mcol b { font-family: var(--display); font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mcol.got { background: #e3eedf; }
+.mcol.need { background: #fde3cf; }
+.mcol.need b { color: var(--tomato); }
+.after-line { margin: 0; font-size: .85rem; }
 .progress { height: 12px; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; margin: .35rem 0 .45rem; background: var(--paper); }
 .progress span {
   display: block; height: 100%; width: 0; background: var(--accent);

@@ -170,13 +170,14 @@
       </div>
       <div class="emoji-picks" id="emojiPicks"></div>
       <div class="row">
-        <label class="grow">Target amount
+        <label class="grow">Goal amount (total)
           <input name="target" type="number" min="1" step="any" required />
         </label>
-        <label class="grow" id="savedField">Already saved
+        <label class="grow" id="savedField">Collected so far
           <input name="saved" type="number" min="0" step="any" value="0" />
         </label>
       </div>
+      <div class="money-cols" id="goalCols" aria-live="polite"></div>
       <label>Target date
         <input name="deadline" type="date" value="2027-12-31" required />
       </label>
@@ -204,11 +205,12 @@
   <dialog id="depositDialog">
     <form method="dialog" id="depositForm" class="dialog-form">
       <h3 id="depositTitle">Add money</h3>
-      <p class="muted" id="depositInfo"></p>
+      <div class="money-cols" id="depositCols" aria-live="polite"></div>
       <label>Amount
         <input name="amount" type="number" min="0.01" step="any" required />
       </label>
       <div class="quick" id="quickAmounts"></div>
+      <p class="muted after-line" id="depositAfter"></p>
       <div class="dialog-actions">
         <button value="cancel" formnovalidate class="btn btn-ghost">Cancel</button>
         <button value="withdraw" class="btn btn-ghost">− Withdraw</button>

@@ -3,7 +3,7 @@
 
 const STORE_KEY = "vb2027:v1";
 const COLORS = ["#e4572e", "#f3a712", "#6b8f71", "#4f74b0", "#f09bb3", "#a48fd1", "#2a211d"];
-const EMOJIS = ["✈️", "🏡", "🚗", "💻", "🎓", "💍", "🛟", "🌴", "📷", "🎸", "👶", "🐶", "💪", "📚", "🏝️", "💎"];
+const EMOJIS = ["🛵", "🛴", "🏍️", "🚲", "✈️", "🏡", "🚗", "💻", "📱", "🎓", "💍", "🛟", "🌴", "📷", "🎸", "👶", "🐶", "💪", "📚", "🏝️", "💎"];
 const MANTRAS = [
   "I am building a life I don't need a vacation from.",
   "Small deposits, giant dreams.",
@@ -176,7 +176,10 @@ function goalCard(g, i) {
     pic,
     el("h3", { text: g.title }),
     g.note ? el("p", { class: "note", text: g.note }) : null,
-    el("div", { class: "amounts" }, el("b", { text: money(g.saved) }), el("span", { text: "of " + money(g.target) })),
+    el("div", { class: "amounts" },
+      el("div", {}, el("small", { text: "Collected" }), el("b", { text: money(g.saved) })),
+      el("div", { class: "need" }, el("small", { text: "Needed" }), el("b", { text: money(left) }))),
+    el("p", { class: "goal-line", text: "Goal " + money(g.target) }),
     el("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": Math.floor(pct), "aria-label": g.title + " progress" },
       el("span")),
     plan,
@@ -289,8 +292,31 @@ function openGoalDialog(id = null) {
   setPendingImage(g?.image);
   const color = g?.color ?? COLORS[state.goals.length % COLORS.length];
   form.querySelector(`input[name=color][value="${color}"]`).checked = true;
+  updateGoalCols();
   $("#goalDialog").showModal();
 }
+
+// Goal / Collected / Still needed boxes, shared by both dialogs
+function renderMoneyCols(host, target, collected) {
+  const needed = Math.max(0, target - collected);
+  const cols = [
+    ["Goal", money(target), ""],
+    ["Collected", money(collected), "got"],
+    [needed ? "Still needed" : "Fully funded!", money(needed), "need"],
+  ];
+  host.replaceChildren(...cols.map(([label, value, cls]) =>
+    el("div", { class: "mcol " + cls }, el("small", { text: label }), el("b", { text: value }))));
+}
+
+function updateGoalCols() {
+  const E = goalFields();
+  const g = editingId ? state.goals.find(x => x.id === editingId) : null;
+  const target = Math.max(0, Number(E.target.value) || 0);
+  const collected = g ? g.saved : Math.max(0, Number(E.saved.value) || 0);
+  renderMoneyCols($("#goalCols"), target, collected);
+}
+goalFields().target.addEventListener("input", updateGoalCols);
+goalFields().saved.addEventListener("input", updateGoalCols);
 
 // Shrink uploaded photos to a small JPEG data URL so they fit in localStorage
 function readImage(file) {
@@ -371,15 +397,33 @@ function openDeposit(id) {
   const f = $("#depositForm");
   f.reset();
   $("#depositTitle").textContent = `${g.emoji} ${g.title}`;
-  $("#depositInfo").textContent = `${money(g.saved)} saved · ${money(Math.max(0, g.target - g.saved))} to go`;
+  renderMoneyCols($("#depositCols"), g.target, g.saved);
+  $("#depositAfter").textContent = "";
   const left = Math.max(0, g.target - g.saved);
   const amounts = [10, 50, 100, 500].map(n => n * (state.currency === "₹" || state.currency === "¥" ? 10 : 1));
   const quick = $("#quickAmounts");
-  quick.replaceChildren(...amounts.map(a => el("button", { type: "button", text: "+" + money(a), onclick: () => { f.amount.value = a; } })));
-  if (left > 0) quick.append(el("button", { type: "button", text: "Finish it: " + money(left), onclick: () => { f.amount.value = Math.round(left * 100) / 100; } }));
+  const pick = a => { f.amount.value = a; updateDepositAfter(); };
+  quick.replaceChildren(...amounts.map(a => el("button", { type: "button", text: "+" + money(a), onclick: () => pick(a) })));
+  if (left > 0) quick.append(el("button", { type: "button", text: "Finish it: " + money(left), onclick: () => pick(Math.round(left * 100) / 100) }));
   $("#depositDialog").showModal();
   f.amount.focus();
 }
+
+// Live preview of what Collected / Still needed become after this deposit
+function updateDepositAfter() {
+  const g = state.goals.find(x => x.id === depositId);
+  const amt = Math.abs(Number($("#depositForm").amount.value) || 0);
+  if (!g) return;
+  if (!amt) {
+    renderMoneyCols($("#depositCols"), g.target, g.saved);
+    $("#depositAfter").textContent = "";
+    return;
+  }
+  renderMoneyCols($("#depositCols"), g.target, g.saved + amt);
+  $("#depositAfter").textContent =
+    `Showing totals after adding ${money(amt)}. Now: ${money(g.saved)} collected, ${money(Math.max(0, g.target - g.saved))} needed.`;
+}
+$("#depositForm").amount.addEventListener("input", updateDepositAfter);
 
 $("#depositDialog").addEventListener("close", () => {
   const action = $("#depositDialog").returnValue;
