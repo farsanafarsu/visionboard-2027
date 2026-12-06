@@ -70,7 +70,6 @@ function normalize(s) {
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
   catch (e) { if (!cloud.ready) toast("Couldn't save in this browser. Use Copy backup to keep your data."); }
-  cloud.changedBeforeReady = cloud.changedBeforeReady || !cloud.ready;
   scheduleCloudSave();
 }
 
@@ -80,12 +79,37 @@ function save() {
    plus one "img-<goalId>" document per photo (keeps each doc well under
    the 256 KiB limit). Anywhere else (localhost, a file) we fall back to
    localStorage only. */
-const cloud = { ready: false, col: null, imgs: {}, timer: null, chain: Promise.resolve(), changedBeforeReady: false, readOnly: false };
+const SESSION = uid() + uid(); // tells this tab's own saves apart from other devices
+const cloud = { ready: false, col: null, imgs: {}, timer: null, chain: Promise.resolve(), readOnly: false, lastSig: "", unsub: null };
 
+const SYNC_SHORT = { cloud: "Saved ✓", busy: "Saving…", warn: "Not synced", local: "This device" };
 function setSync(mode, text) {
   const s = $("#sync");
   s.dataset.mode = mode;
+  s.dataset.short = SYNC_SHORT[mode] || "";
   s.textContent = text;
+  s.title = text;
+}
+
+function imagesFrom(docs) {
+  const imgs = {};
+  for (const [k, v] of Object.entries(docs)) {
+    if (k.startsWith("img-") && typeof v?.src === "string") imgs[k.slice(4)] = v.src;
+  }
+  return imgs;
+}
+function signature(docs) {
+  const imgs = imagesFrom(docs);
+  return (docs.board?.savedAt || "") + "|" + Object.keys(imgs).sort().map(k => k + ":" + imgs[k].length).join(",");
+}
+
+function applyRemote(docs) {
+  const board = docs.board.state;
+  const imgs = imagesFrom(docs);
+  state = normalize({ ...board, goals: (board.goals || []).map(g => ({ ...g, image: imgs[g.id] || "" })) });
+  cloud.imgs = Object.fromEntries(state.goals.filter(g => g.image).map(g => [g.id, g.image]));
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
+  renderAll();
 }
 
 async function initCloud() {
@@ -93,13 +117,22 @@ async function initCloud() {
     setSync("local", "Saved on this device");
     return;
   }
-  setSync("busy", "Connecting to your account…");
-  const slow = setTimeout(() => setSync("warn", "Account not reachable yet, saving on this device"), 10000);
+  // Hold the page still until the account answers, so a quick tap on a
+  // fresh phone can't overwrite the real board with the example one.
+  document.body.classList.add("loading-board");
+  const release = () => document.body.classList.remove("loading-board");
+  setSync("busy", "Loading your board…");
+  const slow = setTimeout(() => {
+    release();
+    setSync("warn", "Account not reachable yet, saving on this device");
+  }, 10000);
+  const giveUp = (msg) => { clearTimeout(slow); release(); setSync("warn", msg); };
+
   try {
     const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
     const id = db && user ? await user.id() : null;
     if (!id) {
-      clearTimeout(slow);
+      clearTimeout(slow); release();
       setSync("local", "Sign in to claude.ai to save to your account");
       return;
     }
@@ -109,38 +142,47 @@ async function initCloud() {
     }).catch(() => {});
 
     cloud.col = db.collection("data/users/" + id);
-    const qs = await cloud.col.get();
-    clearTimeout(slow);
-    const docs = Object.fromEntries(qs.docs.map(d => [d.id, d.data()]));
-    const board = docs.board?.state;
+    // One live listener: loads the board, then keeps phone and computer in step.
+    cloud.unsub = cloud.col.onSnapshot(qs => {
+      if (qs.metadata.hasPendingWrites) return; // our own save echoing back
+      const docs = Object.fromEntries(qs.docs.map(d => [d.id, d.data()]));
+      const sig = signature(docs);
 
-    if (board && !cloud.changedBeforeReady) {
-      // Account already has a board: it wins over this browser's copy.
-      const imgs = {};
-      for (const [k, v] of Object.entries(docs)) {
-        if (k.startsWith("img-") && typeof v?.src === "string") imgs[k.slice(4)] = v.src;
+      if (!cloud.ready) {
+        if (qs.metadata.fromCache) {
+          if (docs.board?.state) applyRemote(docs); // show last-known copy while we wait
+          return;
+        }
+        const wasLocal = !document.body.classList.contains("loading-board");
+        clearTimeout(slow); release();
+        cloud.ready = true;
+        cloud.lastSig = sig;
+        if (docs.board?.state) {
+          applyRemote(docs); // the account always wins over this browser's copy
+          if (wasLocal) toast("Loaded your board from your account");
+          setSync("cloud", "Saved to your account");
+        } else {
+          // First time with this account: move this browser's board into it.
+          cloud.imgs = imagesFrom(docs);
+          queueCloudWrite();
+        }
+        return;
       }
-      const loaded = normalize({
-        ...board,
-        goals: (board.goals || []).map(g => ({ ...g, image: imgs[g.id] || "" })),
-      });
-      cloud.imgs = Object.fromEntries(loaded.goals.filter(g => g.image).map(g => [g.id, g.image]));
-      state = loaded;
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
-      renderAll();
-      cloud.ready = true;
-      setSync("cloud", "Saved to your account");
-    } else {
-      // First visit with this account: move this browser's board into it.
-      cloud.imgs = Object.fromEntries(Object.entries(docs)
-        .filter(([k, v]) => k.startsWith("img-") && v?.src).map(([k, v]) => [k.slice(4), v.src]));
-      cloud.ready = true;
-      await queueCloudWrite();
-    }
+
+      if (sig === cloud.lastSig) return;
+      cloud.lastSig = sig;
+      if (docs.board?.state && docs.board.by !== SESSION) {
+        applyRemote(docs);
+        toast("Updated from your other device ✦");
+      }
+    }, err => {
+      console.warn("Account listener stopped", err);
+      if (!cloud.ready) giveUp("Couldn't reach your account, saving on this device");
+      else setSync("warn", "Lost connection to your account, refresh to reconnect");
+    });
   } catch (e) {
-    clearTimeout(slow);
     console.warn("Account storage unavailable", e);
-    setSync("warn", "Couldn't reach your account, saving on this device");
+    giveUp("Couldn't reach your account, saving on this device");
   }
 }
 
@@ -161,7 +203,7 @@ async function writeCloud() {
   if (!cloud.ready || cloud.readOnly) return;
   try {
     const board = { ...state, goals: state.goals.map(({ image, ...g }) => g) };
-    await cloud.col.doc("board").set({ state: board, savedAt: new Date().toISOString() });
+    await cloud.col.doc("board").set({ state: board, savedAt: new Date().toISOString(), by: SESSION });
     for (const g of state.goals) {
       if ((cloud.imgs[g.id] || "") === g.image) continue;
       if (g.image) await cloud.col.doc("img-" + g.id).set({ src: g.image });

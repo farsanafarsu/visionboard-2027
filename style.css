@@ -412,3 +412,23 @@ dialog::backdrop { background: rgba(42,33,29,.5); backdrop-filter: blur(3px); }
   .sync { margin-left: auto; max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
   .currency { margin-left: 0; }
 }
+
+/* While the account is loading, the board can't be edited */
+body.loading-board main { pointer-events: none; opacity: .55; transition: opacity .3s; }
+body.loading-board .currency { pointer-events: none; opacity: .55; }
+
+/* Phone polish */
+@media (max-width: 600px) {
+  .hero { min-height: auto; padding: 2.5rem 1rem 3rem; }
+  .countdown { gap: .45rem; flex-wrap: nowrap; }
+  .countdown div { min-width: 0; flex: 1; max-width: 80px; padding: .45rem .3rem; box-shadow: 3px 3px 0 var(--ink); }
+  .countdown b { font-size: 1.55rem; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-top: 2.5rem; }
+  .stat { padding: .7rem .8rem; box-shadow: 3px 3px 0 var(--ink); }
+  .stat b { font-size: 1.3rem; }
+  .sync { font-size: 0; padding: .3rem .6rem; max-width: none; overflow: visible; }
+  .stickers { display: none; }
+  .sync::before { font-size: .75rem; }
+  .sync::after { content: attr(data-short); font-size: .75rem; }
+  .logo { font-size: 1.15rem; }
+}
