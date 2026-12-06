@@ -17,11 +17,13 @@ const MANTRAS = [
   "Consistency over intensity.",
 ];
 
+const DEFAULT_CURRENCY = "₹";
+
 const seedGoals = () => [
-  { id: uid(), title: "Japan in cherry blossom season", emoji: "🌸", target: 4000, saved: 1250, deadline: "2027-03-25", color: COLORS[4], image: "", note: "ramen, temples & sakura" },
-  { id: uid(), title: "Emergency fund", emoji: "🛟", target: 6000, saved: 2400, deadline: "2027-12-31", color: COLORS[2], image: "", note: "peace of mind is priceless" },
-  { id: uid(), title: "New laptop", emoji: "💻", target: 1500, saved: 1500, deadline: "2027-06-30", color: COLORS[3], image: "", note: "for the side hustle" },
-  { id: uid(), title: "Dream home fund", emoji: "🏡", target: 20000, saved: 3100, deadline: "2027-12-31", color: COLORS[1], image: "", note: "a balcony full of plants" },
+  { id: uid(), title: "Japan in cherry blossom season", emoji: "🌸", target: 250000, saved: 80000, deadline: "2027-03-25", color: COLORS[4], image: "", note: "ramen, temples & sakura" },
+  { id: uid(), title: "Emergency fund", emoji: "🛟", target: 300000, saved: 120000, deadline: "2027-12-31", color: COLORS[2], image: "", note: "peace of mind is priceless" },
+  { id: uid(), title: "New laptop", emoji: "💻", target: 90000, saved: 90000, deadline: "2027-06-30", color: COLORS[3], image: "", note: "for the side hustle" },
+  { id: uid(), title: "Dream home fund", emoji: "🏡", target: 1000000, saved: 150000, deadline: "2027-12-31", color: COLORS[1], image: "", note: "a balcony full of plants" },
 ];
 
 function uid() { return Math.random().toString(36).slice(2, 10); }
@@ -32,13 +34,22 @@ let state = load();
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) return normalize(JSON.parse(raw));
+    if (raw) return migrateToRupees(normalize(JSON.parse(raw)));
   } catch (e) { console.warn("Could not load saved data", e); }
-  return { currency: "$", goals: seedGoals(), challenge: { base: 10, done: [] } };
+  return { currency: DEFAULT_CURRENCY, goals: seedGoals(), challenge: { base: 100, done: [] } };
+}
+// Earlier versions started in dollars with dollar-sized sample goals.
+// If the board is still those untouched samples, swap in the rupee ones.
+function migrateToRupees(s) {
+  const oldSeed = [4000, 6000, 1500, 20000];
+  const untouched = s.currency === "$" && s.goals.length === 4 &&
+    s.goals.every((g, i) => g.target === oldSeed[i]) && s.challenge.done.length === 0;
+  if (untouched) return { currency: DEFAULT_CURRENCY, goals: seedGoals(), challenge: { base: 100, done: [] } };
+  return s;
 }
 function normalize(s) {
   return {
-    currency: typeof s.currency === "string" ? s.currency : "$",
+    currency: typeof s.currency === "string" ? s.currency : DEFAULT_CURRENCY,
     goals: Array.isArray(s.goals) ? s.goals.filter(g => g && g.title).map(g => ({
       id: String(g.id || uid()),
       title: String(g.title).slice(0, 40),
@@ -51,7 +62,7 @@ function normalize(s) {
       note: typeof g.note === "string" ? g.note.slice(0, 80) : "",
     })) : [],
     challenge: {
-      base: Math.max(1, Number(s.challenge?.base) || 10),
+      base: Math.max(1, Number(s.challenge?.base) || 100),
       done: Array.isArray(s.challenge?.done) ? s.challenge.done.filter(n => Number.isInteger(n) && n >= 1 && n <= 52) : [],
     },
   };
@@ -66,7 +77,9 @@ const $ = (sel) => document.querySelector(sel);
 function money(n) {
   const v = Math.round(n * 100) / 100;
   const opts = Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return state.currency + v.toLocaleString(undefined, opts);
+  // Rupees use Indian grouping: 1,00,000 rather than 100,000
+  const locale = state.currency === "₹" ? "en-IN" : undefined;
+  return state.currency + v.toLocaleString(locale, opts);
 }
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -521,7 +534,7 @@ $("#importFile").addEventListener("change", async e => {
 });
 $("#resetBtn").addEventListener("click", async () => {
   if (!(await askConfirm("Clear every dream, deposit and challenge week? This can't be undone."))) return;
-  state = { currency: state.currency, goals: [], challenge: { base: 10, done: [] } };
+  state = { currency: state.currency, goals: [], challenge: { base: 100, done: [] } };
   commit();
   toast("Fresh board. Fresh start.");
 });
